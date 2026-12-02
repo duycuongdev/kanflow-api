@@ -75,7 +75,15 @@ const INDEX_DEFINITIONS = [
     collection: 'subscriptions',
     indexes: [
       { key: { userId: 1 }, unique: true, name: 'uniq_subscription_userId' },
+      { key: { externalSubscriptionId: 1 }, sparse: true, name: 'idx_externalSubscriptionId' },
       { key: { status: 1, endDate: 1 }, name: 'idx_status_endDate' }
+    ]
+  },
+  {
+    collection: 'webhook_events',
+    indexes: [
+      { key: { provider: 1, eventId: 1 }, unique: true, name: 'uniq_provider_eventId' },
+      { key: { expiresAt: 1 }, expireAfterSeconds: 0, name: 'ttl_webhook_expiresAt' }
     ]
   },
   {

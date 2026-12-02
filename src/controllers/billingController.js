@@ -43,18 +43,15 @@ const confirmDemoOrder = async (req, res, next) => {
   } catch (error) { next(error) }
 }
 
-const handlePayosWebhook = async (req, res, next) => {
+const handleWebhook = async (req, res, next) => {
   try {
-    const result = await billingService.handlePayosWebhook(req.body)
-    res.status(StatusCodes.OK).json(result)
-  } catch (error) { next(error) }
-}
-
-const handleLemonSqueezyWebhook = async (req, res, next) => {
-  try {
-    const signature = req.headers['x-signature']
+    const providerName = req.params.provider
     const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}))
-    const result = await billingService.handleLemonSqueezyWebhook(rawBody, signature)
+    const result = await billingService.handleProviderWebhook(providerName, {
+      rawBody,
+      headers: req.headers,
+      body: req.body
+    })
     res.status(StatusCodes.OK).json(result)
   } catch (error) { next(error) }
 }
@@ -101,8 +98,7 @@ export const billingController = {
   createCheckout,
   getOrder,
   confirmDemoOrder,
-  handlePayosWebhook,
-  handleLemonSqueezyWebhook,
+  handleWebhook,
   adminGetOverview,
   adminListCoupons,
   adminCreateCoupon,

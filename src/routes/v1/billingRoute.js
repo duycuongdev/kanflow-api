@@ -10,12 +10,9 @@ const Router = express.Router()
 Router.route('/plans')
   .get(billingController.getPlans)
 
-// Webhook cổng thanh toán (xác thực bằng chữ ký HMAC-SHA256)
-Router.route('/webhooks/payos')
-  .post(billingController.handlePayosWebhook)
-
-Router.route('/webhooks/lemonsqueezy')
-  .post(billingController.handleLemonSqueezyWebhook)
+// Webhook cổng thanh toán (payos | polar | dodo - xác thực chữ ký theo từng adapter)
+Router.route('/webhooks/:provider')
+  .post(billingController.handleWebhook)
 
 // Người dùng đã đăng nhập: xem thông tin gói hiện tại, kiểm tra coupon, khởi tạo thanh toán
 Router.route('/me')

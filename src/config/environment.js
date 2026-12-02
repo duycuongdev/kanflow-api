@@ -38,18 +38,27 @@ export const env = {
   // Danh sách email admin (phân tách bởi dấu phẩy) bên cạnh user.role === 'admin'
   ADMIN_EMAILS: process.env.ADMIN_EMAILS,
 
-  // Cổng thanh toán Việt Nam (PayOS / VietQR)
+  // Cổng thanh toán Việt Nam (PayOS / VietQR - không cần Casso)
   PAYOS_CLIENT_ID: process.env.PAYOS_CLIENT_ID,
   PAYOS_API_KEY: process.env.PAYOS_API_KEY,
   PAYOS_CHECKSUM_KEY: process.env.PAYOS_CHECKSUM_KEY,
 
-  // Cổng thanh toán Quốc tế (Lemon Squeezy)
-  LEMONSQUEEZY_API_KEY: process.env.LEMONSQUEEZY_API_KEY,
-  LEMONSQUEEZY_STORE_ID: process.env.LEMONSQUEEZY_STORE_ID,
-  LEMONSQUEEZY_WEBHOOK_SECRET: process.env.LEMONSQUEEZY_WEBHOOK_SECRET,
-  LEMONSQUEEZY_VARIANT_PRO_MONTHLY: process.env.LEMONSQUEEZY_VARIANT_PRO_MONTHLY,
-  LEMONSQUEEZY_VARIANT_PRO_YEARLY: process.env.LEMONSQUEEZY_VARIANT_PRO_YEARLY,
-  LEMONSQUEEZY_VARIANT_PRO_LIFETIME: process.env.LEMONSQUEEZY_VARIANT_PRO_LIFETIME,
+  // Cổng thanh toán Quốc tế MoR (Polar.sh hoặc Dodo Payments - đều hỗ trợ người bán tại Việt Nam)
+  INTL_PAYMENT_PROVIDER: process.env.INTL_PAYMENT_PROVIDER, // 'polar' | 'dodo'
+
+  POLAR_ACCESS_TOKEN: process.env.POLAR_ACCESS_TOKEN,
+  POLAR_WEBHOOK_SECRET: process.env.POLAR_WEBHOOK_SECRET,
+  POLAR_SANDBOX: process.env.POLAR_SANDBOX,
+  POLAR_PRODUCT_PRO_MONTHLY: process.env.POLAR_PRODUCT_PRO_MONTHLY,
+  POLAR_PRODUCT_PRO_YEARLY: process.env.POLAR_PRODUCT_PRO_YEARLY,
+  POLAR_PRODUCT_PRO_LIFETIME: process.env.POLAR_PRODUCT_PRO_LIFETIME,
+
+  DODO_PAYMENTS_API_KEY: process.env.DODO_PAYMENTS_API_KEY,
+  DODO_PAYMENTS_WEBHOOK_KEY: process.env.DODO_PAYMENTS_WEBHOOK_KEY,
+  DODO_ENV: process.env.DODO_ENV, // 'test' | 'live'
+  DODO_PRODUCT_PRO_MONTHLY: process.env.DODO_PRODUCT_PRO_MONTHLY,
+  DODO_PRODUCT_PRO_YEARLY: process.env.DODO_PRODUCT_PRO_YEARLY,
+  DODO_PRODUCT_PRO_LIFETIME: process.env.DODO_PRODUCT_PRO_LIFETIME,
 
   // Cho phép luồng thanh toán giả lập khi test cục bộ ('true' | 'false')
   PAYMENT_DEMO_MODE: process.env.PAYMENT_DEMO_MODE

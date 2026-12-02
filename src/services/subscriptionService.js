@@ -58,6 +58,27 @@ const getUserEntitlements = async (user) => {
 
   // Tài khoản Admin luôn có đầy đủ quyền Pro để quản trị & kiểm thử hệ thống
   const isPro = effectiveTier === PLAN_TIERS.PRO || isAdmin
+  const endDate = effectiveSub?.endDate ? Number(effectiveSub.endDate) : null
+  const isLifetime = effectivePlan === PLAN_IDS.PRO_LIFETIME || (isPro && !endDate)
+  const autoRenew = Boolean(
+    isPro &&
+    !isLifetime &&
+    effectiveSub?.paymentProvider &&
+    effectiveSub.paymentProvider !== 'payos' &&
+    effectiveSub?.externalSubscriptionId &&
+    !effectiveSub?.cancelAtPeriodEnd
+  )
+  const daysRemaining = isPro && endDate
+    ? Math.max(0, Math.ceil((endDate - now) / (24 * 60 * 60 * 1000)))
+    : null
+  const needsRenewalReminder = Boolean(
+    isPro &&
+    !isLifetime &&
+    endDate &&
+    daysRemaining !== null &&
+    daysRemaining <= 7 &&
+    (!autoRenew || effectiveSub?.cancelAtPeriodEnd)
+  )
 
   return {
     tier: isPro ? PLAN_TIERS.PRO : PLAN_TIERS.FREE,
@@ -68,8 +89,12 @@ const getUserEntitlements = async (user) => {
     billingCycle: effectiveSub?.billingCycle || null,
     currency: effectiveSub?.currency || null,
     paymentProvider: effectiveSub?.paymentProvider || null,
+    cancelAtPeriodEnd: Boolean(effectiveSub?.cancelAtPeriodEnd),
+    autoRenew,
+    daysRemaining,
+    needsRenewalReminder,
     startDate: effectiveSub?.startDate || null,
-    endDate: effectiveSub?.endDate || null,
+    endDate,
     limits: isPro ? PLAN_LIMITS[PLAN_TIERS.PRO] : PLAN_LIMITS[PLAN_TIERS.FREE]
   }
 }

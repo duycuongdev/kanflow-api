@@ -36,11 +36,17 @@ export const DISCOUNT_TYPES = {
 
 export const PAYMENT_PROVIDERS = {
   PAYOS: 'payos',
-  LEMONSQUEEZY: 'lemonsqueezy',
+  POLAR: 'polar',
+  DODO: 'dodo',
   DEMO: 'demo',
   FREE_COUPON: 'free_coupon',
   ADMIN: 'admin'
 }
+
+export const INTL_PROVIDERS = [
+  PAYMENT_PROVIDERS.POLAR,
+  PAYMENT_PROVIDERS.DODO
+]
 
 export const ORDER_STATUS = {
   PENDING: 'pending',

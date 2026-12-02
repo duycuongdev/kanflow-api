@@ -123,11 +123,11 @@ d('Billing, Coupons & Pro Feature Gating', () => {
     assert.equal(valRes.data.originalPrice, 35.99)
     assert.equal(valRes.data.finalPrice, 17.99)
 
-    // 2. Tạo đơn checkout quốc tế (LemonSqueezy / Demo fallback trên dev)
+    // 2. Tạo đơn checkout quốc tế ('intl' -> Demo fallback trên dev nếu chưa cấu hình Polar/Dodo)
     const checkoutRes = await api('POST', '/billing/checkout', {
       plan: 'pro_yearly',
       currency: 'USD',
-      provider: 'lemonsqueezy',
+      provider: 'intl',
       couponCode: code
     }, clientToken)
     assert.equal(checkoutRes.status, 201)
@@ -153,5 +153,9 @@ d('Billing, Coupons & Pro Feature Gating', () => {
     }, clientToken)
     assert.equal(reuseRes.status, 400)
     assert.equal(reuseRes.data.code, 'COUPON_USER_LIMIT_REACHED')
+
+    // 6. Webhook provider lạ -> 404; webhook thật khi chưa cấu hình -> 503
+    const unknownHook = await api('POST', '/billing/webhooks/unknown-gateway', { test: true })
+    assert.equal(unknownHook.status, 404)
   })
 })

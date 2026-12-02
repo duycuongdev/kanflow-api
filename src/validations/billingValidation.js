@@ -30,7 +30,9 @@ const createCheckout = async (req, res, next) => {
     currency: Joi.string().required().valid(...Object.values(SUPPORTED_CURRENCIES)),
     provider: Joi.string().required().valid(
       PAYMENT_PROVIDERS.PAYOS,
-      PAYMENT_PROVIDERS.LEMONSQUEEZY,
+      PAYMENT_PROVIDERS.POLAR,
+      PAYMENT_PROVIDERS.DODO,
+      'intl',
       PAYMENT_PROVIDERS.DEMO
     ),
     couponCode: Joi.string().allow('', null).max(32).trim().default('')

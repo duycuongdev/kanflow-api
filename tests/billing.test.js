@@ -1,5 +1,6 @@
 /**
- * Unit tests cho bộ tính giá coupon, kiểm tra thời hạn/giới hạn và xác thực chữ ký PayOS / Lemon Squeezy.
+ * Unit tests cho bộ tính giá coupon, PaymentProvider Adapters (PayOS / Polar / Dodo),
+ * xác thực Standard Webhooks HMAC-SHA256 và chuẩn hóa vòng đời subscription.
  * Chạy: npm run build && npm test
  */
 const { test, describe } = require('node:test')
@@ -17,10 +18,14 @@ const {
 } = require('../build/src/utils/plans.js')
 
 const {
-  computePayosSignature,
-  verifyPayosWebhookSignature,
-  verifyLemonSqueezyWebhookSignature
+  PAYMENT_EVENTS,
+  verifyStandardWebhookSignature,
+  payosAdapter,
+  polarAdapter,
+  dodoAdapter
 } = require('../build/src/providers/paymentProvider.js')
+
+const { computePayosSignature } = require('../build/src/providers/payments/payosAdapter.js')
 
 const { billingValidation } = require('../build/src/validations/billingValidation.js')
 
@@ -198,23 +203,62 @@ describe('calculateCouponPricing (thời điểm, giới hạn & đa tiền tệ
   })
 })
 
-describe('Webhook HMAC-SHA256 Signatures', () => {
-  test('xác thực chữ ký PayOS webhook đúng và từ chối payload bị sửa', () => {
+describe('PaymentProvider Adapters (PayOS / Polar / Dodo) & Webhook Signatures', () => {
+  test('PayOS Adapter: xác thực checksum HMAC-SHA256 đúng và chuẩn hóa event', () => {
     const secret = 'test-payos-checksum-key-123'
     const data = { orderCode: 123456, amount: 79000, reference: 'FT12345' }
     const signature = computePayosSignature(data, secret)
 
-    assert.equal(verifyPayosWebhookSignature({ data, signature }, secret), true)
-    assert.equal(verifyPayosWebhookSignature({ data: { ...data, amount: 1000 }, signature }, secret), false)
+    assert.equal(payosAdapter.verifyWebhook({ body: { data, signature } }, secret), true)
+    assert.equal(payosAdapter.verifyWebhook({ body: { data: { ...data, amount: 1000 }, signature } }, secret), false)
+
+    const okEvt = payosAdapter.parseEvent({ body: { code: '00', success: true, data } })
+    assert.equal(okEvt.type, PAYMENT_EVENTS.PAYMENT_COMPLETED)
+    assert.equal(okEvt.payosOrderCode, 123456)
+
+    const failEvt = payosAdapter.parseEvent({ body: { code: '01', success: false, data } })
+    assert.equal(failEvt.type, PAYMENT_EVENTS.PAYMENT_FAILED)
   })
 
-  test('xác thực chữ ký Lemon Squeezy X-Signature đúng và từ chối chữ ký giả mạo', () => {
-    const secret = 'lemon-secret-xyz'
-    const rawBody = Buffer.from(JSON.stringify({ meta: { event_name: 'order_created' } }))
-    const validSig = crypto.createHmac('sha256', secret).update(rawBody).digest('hex')
+  test('Standard Webhooks (Polar & Dodo): xác thực chữ ký hợp lệ, chống sửa payload và chống replay', () => {
+    const rawSecretBytes = Buffer.from('super-secret-standard-webhook-key')
+    const whsec = `whsec_${rawSecretBytes.toString('base64')}`
+    const rawBody = Buffer.from(JSON.stringify({ type: 'subscription.renewed', data: { subscription_id: 'sub_123' } }))
+    const nowSec = Math.floor(Date.now() / 1000)
+    const msgId = 'msg_abc123'
+    const signed = `${msgId}.${nowSec}.${rawBody.toString('utf8')}`
+    const validSig = `v1,${crypto.createHmac('sha256', rawSecretBytes).update(signed).digest('base64')}`
 
-    assert.equal(verifyLemonSqueezyWebhookSignature(rawBody, validSig, secret), true)
-    assert.equal(verifyLemonSqueezyWebhookSignature(rawBody, '0'.repeat(validSig.length), secret), false)
+    const headers = {
+      'webhook-id': msgId,
+      'webhook-timestamp': String(nowSec),
+      'webhook-signature': validSig
+    }
+
+    assert.equal(verifyStandardWebhookSignature({ rawBody, headers, secret: whsec, nowSeconds: nowSec }), true)
+    // Tampered body
+    assert.equal(verifyStandardWebhookSignature({ rawBody: Buffer.from('{"tampered":true}'), headers, secret: whsec, nowSeconds: nowSec }), false)
+    // Replay > 5 phút
+    assert.equal(verifyStandardWebhookSignature({ rawBody, headers, secret: whsec, nowSeconds: nowSec + 600 }), false)
+  })
+
+  test('Polar Adapter: parse đúng vòng đời order + subscription', () => {
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'order.paid', data: { id: 'o1', billing_reason: 'purchase' } } }).type, PAYMENT_EVENTS.PAYMENT_COMPLETED)
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'order.paid', data: { id: 'o2', billing_reason: 'subscription_cycle' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_RENEWED)
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'subscription.active', data: { id: 's1' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_ACTIVATED)
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'subscription.cycled', data: { id: 's1' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_RENEWED)
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'subscription.canceled', data: { id: 's1' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_CANCELED)
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'subscription.revoked', data: { id: 's1' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_EXPIRED)
+    assert.equal(polarAdapter.parseEvent({ body: { type: 'order.refunded', data: { id: 'o1' } } }).type, PAYMENT_EVENTS.PAYMENT_REFUNDED)
+  })
+
+  test('Dodo Adapter: parse đúng vòng đời payment + subscription', () => {
+    assert.equal(dodoAdapter.parseEvent({ body: { type: 'payment.succeeded', data: { payment_id: 'p1' } } }).type, PAYMENT_EVENTS.PAYMENT_COMPLETED)
+    assert.equal(dodoAdapter.parseEvent({ body: { type: 'subscription.active', data: { subscription_id: 's2' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_ACTIVATED)
+    assert.equal(dodoAdapter.parseEvent({ body: { type: 'subscription.renewed', data: { subscription_id: 's2' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_RENEWED)
+    assert.equal(dodoAdapter.parseEvent({ body: { type: 'subscription.cancelled', data: { subscription_id: 's2' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_CANCELED)
+    assert.equal(dodoAdapter.parseEvent({ body: { type: 'subscription.expired', data: { subscription_id: 's2' } } }).type, PAYMENT_EVENTS.SUBSCRIPTION_EXPIRED)
+    assert.equal(dodoAdapter.parseEvent({ body: { type: 'refund.succeeded', data: { payment_id: 'p1' } } }).type, PAYMENT_EVENTS.PAYMENT_REFUNDED)
   })
 })
 

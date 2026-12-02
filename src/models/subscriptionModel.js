@@ -36,6 +36,14 @@ const findByUserId = async (userId, { session } = {}) => {
   )
 }
 
+const findByExternalSubscriptionId = async (externalSubscriptionId, { session } = {}) => {
+  if (!externalSubscriptionId) return null
+  return await GET_DB().collection(SUBSCRIPTION_COLLECTION_NAME).findOne(
+    { externalSubscriptionId: String(externalSubscriptionId) },
+    { session }
+  )
+}
+
 const findManyByUserIds = async (userIds = []) => {
   const validObjectIds = userIds
     .filter(id => id && ObjectId.isValid(id.toString()))
@@ -132,6 +140,62 @@ const markExpired = async (userId) => {
   )
 }
 
+const renewSubscription = async (userId, { periodEndMs = null, durationMs = null } = {}, { session } = {}) => {
+  const now = Date.now()
+  const existing = await findByUserId(userId, { session })
+  if (!existing) return null
+
+  let nextEndDate = periodEndMs && Number.isFinite(periodEndMs) ? Number(periodEndMs) : null
+  if (!nextEndDate) {
+    const baseTime = existing.endDate && Number(existing.endDate) > now ? Number(existing.endDate) : now
+    const fallbackDuration = durationMs || (existing.billingCycle === 'yearly' ? 365 : 30) * 24 * 60 * 60 * 1000
+    nextEndDate = baseTime + fallbackDuration
+  }
+
+  return await GET_DB().collection(SUBSCRIPTION_COLLECTION_NAME).findOneAndUpdate(
+    { userId: new ObjectId(userId.toString()) },
+    {
+      $set: {
+        tier: PLAN_TIERS.PRO,
+        status: SUBSCRIPTION_STATUS.ACTIVE,
+        endDate: existing.plan === PLAN_IDS.PRO_LIFETIME ? null : nextEndDate,
+        cancelAtPeriodEnd: false,
+        updatedAt: now
+      }
+    },
+    { returnDocument: 'after', session }
+  )
+}
+
+const markCancelAtPeriodEnd = async (userId, cancelAtPeriodEnd = true, { session } = {}) => {
+  return await GET_DB().collection(SUBSCRIPTION_COLLECTION_NAME).findOneAndUpdate(
+    { userId: new ObjectId(userId.toString()) },
+    {
+      $set: {
+        cancelAtPeriodEnd: Boolean(cancelAtPeriodEnd),
+        updatedAt: Date.now()
+      }
+    },
+    { returnDocument: 'after', session }
+  )
+}
+
+const revokeSubscription = async (userId, nextStatus = SUBSCRIPTION_STATUS.CANCELED, { session } = {}) => {
+  return await GET_DB().collection(SUBSCRIPTION_COLLECTION_NAME).findOneAndUpdate(
+    { userId: new ObjectId(userId.toString()) },
+    {
+      $set: {
+        tier: PLAN_TIERS.FREE,
+        plan: PLAN_IDS.FREE,
+        status: nextStatus,
+        cancelAtPeriodEnd: false,
+        updatedAt: Date.now()
+      }
+    },
+    { returnDocument: 'after', session }
+  )
+}
+
 const countActivePro = async () => {
   const now = Date.now()
   return await GET_DB().collection(SUBSCRIPTION_COLLECTION_NAME).countDocuments({
@@ -145,8 +209,12 @@ export const subscriptionModel = {
   SUBSCRIPTION_COLLECTION_NAME,
   SUBSCRIPTION_COLLECTION_SCHEMA,
   findByUserId,
+  findByExternalSubscriptionId,
   findManyByUserIds,
   upsertProSubscription,
   markExpired,
+  renewSubscription,
+  markCancelAtPeriodEnd,
+  revokeSubscription,
   countActivePro
 }

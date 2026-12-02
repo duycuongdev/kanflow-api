@@ -54,7 +54,7 @@ export const openApiSpec = {
     { name: 'Invitations', description: 'Lời mời tham gia board' },
     { name: 'Focus Sessions', description: 'Phiên focus (pomodoro): thống kê năng suất + bảng xếp hạng' },
     { name: 'Schedules', description: 'Bảng lịch cá nhân: entry vào khung giờ, gắn được card' },
-    { name: 'Billing', description: 'Gói Pro, mã giảm giá theo thời điểm & cổng thanh toán PayOS / Lemon Squeezy' }
+    { name: 'Billing', description: 'Gói Pro, mã giảm giá theo thời điểm & PaymentProvider Adapter (PayOS / Polar / Dodo)' }
   ],
   components: {
     securitySchemes: { bearerAuth, cookieAuth },
@@ -546,7 +546,7 @@ export const openApiSpec = {
     },
     '/v1/billing/checkout': {
       post: {
-        tags: ['Billing'], summary: 'Khởi tạo đơn hàng thanh toán PayOS (VND), Lemon Squeezy (USD) hoặc Demo',
+        tags: ['Billing'], summary: 'Khởi tạo đơn hàng thanh toán PayOS (VND), Polar/Dodo Quốc tế (USD) hoặc Demo',
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         responses: { 201: okResponse('{ mode, order, checkoutUrl, qrCode }') }
       }

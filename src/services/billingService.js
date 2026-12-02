@@ -2,7 +2,6 @@ import { randomUUID } from 'crypto'
 import { StatusCodes } from 'http-status-codes'
 import { ObjectId } from 'mongodb'
 import ApiError from '~/utils/ApiError'
-import { env } from '~/config/environment'
 import { GET_DB } from '~/config/mongodb'
 import { logger } from '~/utils/logger'
 import { withTransaction } from '~/utils/withTransaction'
@@ -11,17 +10,26 @@ import { couponModel } from '~/models/couponModel'
 import { orderModel } from '~/models/orderModel'
 import { aiUsageModel } from '~/models/aiUsageModel'
 import { subscriptionModel } from '~/models/subscriptionModel'
+import { webhookEventModel } from '~/models/webhookEventModel'
 import { userModel } from '~/models/userModel'
-import { paymentProvider } from '~/providers/paymentProvider'
+import {
+  PAYMENT_EVENTS,
+  getPaymentAdapter,
+  getActiveInternationalProvider,
+  getProvidersStatus,
+  isDemoPaymentAllowed
+} from '~/providers/paymentProvider'
 import { subscriptionService } from '~/services/subscriptionService'
 import { emitSubscriptionUpdatedToUser } from '~/sockets/billingSocket'
 import { WEBSITE_DOMAINS } from '~/utils/constants'
 import {
   COUPON_ERROR_CODES,
+  INTL_PROVIDERS,
   ORDER_STATUS,
   PAYMENT_PROVIDERS,
   PLANS_CATALOG,
   PLAN_LIMITS,
+  SUBSCRIPTION_STATUS,
   SUPPORTED_CURRENCIES,
   calculateCouponPricing
 } from '~/utils/plans'
@@ -114,11 +122,7 @@ const getPlansAndCampaign = async () => {
   return {
     plans: Object.values(PLANS_CATALOG),
     limits: PLAN_LIMITS,
-    providers: {
-      payosConfigured: paymentProvider.isPayosConfigured(),
-      lemonSqueezyConfigured: paymentProvider.isLemonSqueezyConfigured(),
-      demoEnabled: paymentProvider.isDemoPaymentAllowed()
-    },
+    providers: getProvidersStatus(),
     featuredCoupon: featuredCoupon ? {
       code: featuredCoupon.code,
       name: featuredCoupon.name,
@@ -186,12 +190,15 @@ const validateCoupon = async (user, { code, plan, currency }) => {
 }
 
 const createCheckout = async (user, { plan, currency, provider, couponCode = '' }) => {
+  // 'intl' tự chọn nhà cung cấp MoR quốc tế đang cấu hình (Polar / Dodo)
+  const targetProvider = provider === 'intl' ? getActiveInternationalProvider() : provider
+
   // Kiểm tra cổng thanh toán hợp lệ theo tiền tệ
-  if (provider === PAYMENT_PROVIDERS.PAYOS && currency !== SUPPORTED_CURRENCIES.VND) {
+  if (targetProvider === PAYMENT_PROVIDERS.PAYOS && currency !== SUPPORTED_CURRENCIES.VND) {
     throw new ApiError(StatusCodes.BAD_REQUEST, 'PayOS only supports VND checkout.')
   }
-  if (provider === PAYMENT_PROVIDERS.LEMONSQUEEZY && currency !== SUPPORTED_CURRENCIES.USD) {
-    throw new ApiError(StatusCodes.BAD_REQUEST, 'Lemon Squeezy checkout is configured for USD.')
+  if (INTL_PROVIDERS.includes(targetProvider) && currency !== SUPPORTED_CURRENCIES.USD) {
+    throw new ApiError(StatusCodes.BAD_REQUEST, 'International MoR checkout is configured for USD.')
   }
 
   let coupon = null
@@ -255,35 +262,29 @@ const createCheckout = async (user, { plan, currency, provider, couponCode = '' 
     }
   }
 
-  // Xác định chế độ thanh toán thật vs Sandbox/Demo
-  let resolvedProvider = provider
+  // Xác định chế độ thanh toán thật qua Adapter vs Sandbox/Demo
+  const adapter = getPaymentAdapter(targetProvider)
+  let resolvedProvider = targetProvider
   let useLiveGateway = false
 
-  if (provider === PAYMENT_PROVIDERS.PAYOS) {
-    if (paymentProvider.isPayosConfigured()) {
-      useLiveGateway = true
-    } else if (paymentProvider.isDemoPaymentAllowed()) {
-      resolvedProvider = PAYMENT_PROVIDERS.DEMO
-    } else {
-      throw new ApiError(StatusCodes.SERVICE_UNAVAILABLE, 'PayOS payment gateway is not configured yet.')
-    }
-  } else if (provider === PAYMENT_PROVIDERS.LEMONSQUEEZY) {
-    if (paymentProvider.isLemonSqueezyConfigured()) {
-      useLiveGateway = true
-    } else if (paymentProvider.isDemoPaymentAllowed()) {
-      resolvedProvider = PAYMENT_PROVIDERS.DEMO
-    } else {
-      throw new ApiError(StatusCodes.SERVICE_UNAVAILABLE, 'International payment gateway is not configured yet.')
-    }
-  } else if (provider === PAYMENT_PROVIDERS.DEMO) {
-    if (!paymentProvider.isDemoPaymentAllowed()) {
+  if (targetProvider === PAYMENT_PROVIDERS.DEMO) {
+    if (!isDemoPaymentAllowed()) {
       throw new ApiError(StatusCodes.FORBIDDEN, 'Demo checkout is disabled in production.')
     }
+  } else if (adapter?.isConfigured()) {
+    useLiveGateway = true
+  } else if (isDemoPaymentAllowed()) {
+    resolvedProvider = PAYMENT_PROVIDERS.DEMO
+  } else {
+    throw new ApiError(
+      StatusCodes.SERVICE_UNAVAILABLE,
+      `Payment gateway (${targetProvider}) is not configured yet.`
+    )
   }
 
   const order = await orderModel.createNew({
     orderNumber,
-    payosOrderCode: provider === PAYMENT_PROVIDERS.PAYOS ? payosOrderCode : null,
+    payosOrderCode: targetProvider === PAYMENT_PROVIDERS.PAYOS ? payosOrderCode : null,
     userId: user._id.toString(),
     userEmail: user.email,
     plan,
@@ -301,65 +302,41 @@ const createCheckout = async (user, { plan, currency, provider, couponCode = '' 
   if (!useLiveGateway) {
     return {
       mode: 'demo',
-      requestedProvider: provider,
+      requestedProvider: targetProvider,
       order,
       checkoutUrl: null,
       qrCode: `DEMO-KANFLOW-${orderNumber}-${currency}-${pricing.finalPrice}`
     }
   }
 
-  if (provider === PAYMENT_PROVIDERS.PAYOS) {
-    const payosRes = await paymentProvider.createPayosPaymentLink({
-      payosOrderCode,
-      amount: pricing.finalPrice,
-      description: `Kanflow ${orderNumber}`,
-      returnUrl: `${returnUrl}&orderId=${order._id.toString()}`,
-      cancelUrl: `${cancelUrl}&orderId=${order._id.toString()}`,
-      buyerEmail: user.email
-    })
-
-    const updatedOrder = await orderModel.update(order._id, {
-      checkoutUrl: payosRes.checkoutUrl,
-      qrCode: payosRes.qrCode,
-      paymentLinkId: payosRes.paymentLinkId,
-      providerPayload: payosRes
-    })
-
-    return {
-      mode: 'live',
-      requestedProvider: provider,
-      order: updatedOrder,
-      checkoutUrl: payosRes.checkoutUrl,
-      qrCode: payosRes.qrCode,
-      bankInfo: {
-        accountNumber: payosRes.accountNumber,
-        accountName: payosRes.accountName,
-        bin: payosRes.bin
-      }
-    }
-  }
-
-  const lsRes = await paymentProvider.createLemonSqueezyCheckout({
+  const gatewayRes = await adapter.createCheckout({
     planId: plan,
-    finalPriceUsd: pricing.finalPrice,
+    payosOrderCode,
     orderNumber,
+    amount: pricing.finalPrice,
+    description: `Kanflow ${orderNumber}`,
     userId: user._id.toString(),
     userEmail: user.email,
+    buyerEmail: user.email,
     userName: user.displayName || user.username,
-    returnUrl: `${returnUrl}&orderId=${order._id.toString()}`
+    returnUrl: `${returnUrl}&orderId=${order._id.toString()}`,
+    cancelUrl: `${cancelUrl}&orderId=${order._id.toString()}`
   })
 
   const updatedOrder = await orderModel.update(order._id, {
-    checkoutUrl: lsRes.checkoutUrl,
-    paymentLinkId: lsRes.paymentLinkId
+    checkoutUrl: gatewayRes.checkoutUrl,
+    qrCode: gatewayRes.qrCode || null,
+    paymentLinkId: gatewayRes.paymentLinkId || null,
+    providerPayload: gatewayRes.bankInfo ? gatewayRes : null
   })
 
   return {
     mode: 'live',
-    requestedProvider: provider,
+    requestedProvider: targetProvider,
     order: updatedOrder,
-    checkoutUrl: lsRes.checkoutUrl,
-    qrCode: null
+    checkoutUrl: gatewayRes.checkoutUrl,
+    qrCode: gatewayRes.qrCode || null,
+    bankInfo: gatewayRes.bankInfo || null
   }
 }
 
@@ -372,7 +349,7 @@ const getOrderDetails = async (userId, orderId) => {
 }
 
 const confirmDemoOrder = async (user, orderId, action = 'complete') => {
-  if (!paymentProvider.isDemoPaymentAllowed()) {
+  if (!isDemoPaymentAllowed()) {
     throw new ApiError(StatusCodes.FORBIDDEN, 'Demo payment confirmation is only available in development/demo mode.')
   }
 
@@ -396,84 +373,143 @@ const confirmDemoOrder = async (user, orderId, action = 'complete') => {
   return { order: finalized.order }
 }
 
-/**
- * Xử lý Webhook từ PayOS (Việt Nam)
- */
-const handlePayosWebhook = async (webhookBody) => {
-  if (!paymentProvider.isPayosConfigured()) {
-    throw new ApiError(StatusCodes.SERVICE_UNAVAILABLE, 'PayOS webhook not configured.')
-  }
-
-  const isValid = paymentProvider.verifyPayosWebhookSignature(webhookBody)
-  if (!isValid) {
-    logger.warn('[PayOS Webhook] Invalid HMAC signature rejected')
-    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid webhook signature.')
-  }
-
-  const data = webhookBody.data || {}
-  const payosOrderCode = Number(data.orderCode)
-  const order = await orderModel.findOneByPayosOrderCode(payosOrderCode)
-  if (!order) {
-    // Trả OK để PayOS không retry vô ích cho test ping webhook
-    return { received: true, matched: false }
-  }
-
-  // PayOS code === '00' & webhookBody.success === true nghĩa là đã nhận tiền thành công
-  if (webhookBody.success && webhookBody.code === '00' && Number(data.amount) >= Number(order.finalPrice)) {
-    await finalizeCompletedOrder(order._id, {
-      providerTransactionId: data.reference || String(payosOrderCode),
-      providerPayload: data
-    })
-  } else if (webhookBody.code && webhookBody.code !== '00') {
-    await orderModel.update(order._id, { status: ORDER_STATUS.FAILED, providerPayload: data })
-  }
-
-  return { received: true, matched: true, orderNumber: order.orderNumber }
+const emitEntitlementSyncToUser = async (userId) => {
+  if (!userId) return
+  const userDoc = await userModel.findOneById(userId)
+  if (!userDoc) return
+  const entitlements = await subscriptionService.getUserEntitlements(userDoc)
+  emitSubscriptionUpdatedToUser(userId, { subscription: entitlements })
 }
 
 /**
- * Xử lý Webhook từ Lemon Squeezy (Quốc tế)
+ * Xử lý sự kiện thanh toán & vòng đời Subscription đã chuẩn hóa từ bất kỳ Adapter nào
+ * (PayOS / Polar / Dodo). Mọi mutation đều idempotent.
  */
-const handleLemonSqueezyWebhook = async (rawBody, signatureHeader) => {
-  if (!paymentProvider.isLemonSqueezyConfigured()) {
-    throw new ApiError(StatusCodes.SERVICE_UNAVAILABLE, 'Lemon Squeezy webhook not configured.')
+const processNormalizedWebhookEvent = async (event) => {
+  let order = null
+  if (event.payosOrderCode) {
+    order = await orderModel.findOneByPayosOrderCode(event.payosOrderCode)
+  } else if (event.orderNumber) {
+    order = await orderModel.findOneByOrderNumber(event.orderNumber)
   }
 
-  const isValid = paymentProvider.verifyLemonSqueezyWebhookSignature(rawBody, signatureHeader)
+  let targetUserId = order?.userId?.toString() || event.userId || null
+  if (!targetUserId && event.externalSubscriptionId) {
+    const existingSub = await subscriptionModel.findByExternalSubscriptionId(event.externalSubscriptionId)
+    if (existingSub?.userId) targetUserId = existingSub.userId.toString()
+  }
+
+  switch (event.type) {
+  case PAYMENT_EVENTS.PAYMENT_COMPLETED: {
+    if (!order) return { matched: false }
+    if (event.currency === 'VND' && Number(event.amount || 0) < Number(order.finalPrice || 0)) {
+      logger.warn(`[Webhook ${event.provider}] Underpaid amount for order ${order.orderNumber}`)
+      return { matched: false, reason: 'amount_mismatch' }
+    }
+    await finalizeCompletedOrder(order._id, {
+      providerTransactionId: event.providerTransactionId,
+      externalSubscriptionId: event.externalSubscriptionId,
+      providerPayload: event.rawData
+    })
+    return { matched: true, orderNumber: order.orderNumber }
+  }
+
+  case PAYMENT_EVENTS.PAYMENT_FAILED: {
+    if (order && order.status === ORDER_STATUS.PENDING) {
+      await orderModel.update(order._id, { status: ORDER_STATUS.FAILED, providerPayload: event.rawData })
+    }
+    return { matched: Boolean(order), orderNumber: order?.orderNumber }
+  }
+
+  case PAYMENT_EVENTS.SUBSCRIPTION_CREATED:
+  case PAYMENT_EVENTS.SUBSCRIPTION_ACTIVATED: {
+    if (order && order.status !== ORDER_STATUS.COMPLETED) {
+      await finalizeCompletedOrder(order._id, {
+        providerTransactionId: event.providerTransactionId,
+        externalSubscriptionId: event.externalSubscriptionId,
+        providerPayload: event.rawData
+      })
+      return { matched: true, orderNumber: order.orderNumber }
+    }
+    if (targetUserId && event.externalSubscriptionId) {
+      await subscriptionModel.renewSubscription(targetUserId, { periodEndMs: event.periodEndMs })
+      await emitEntitlementSyncToUser(targetUserId)
+      return { matched: true, userId: targetUserId }
+    }
+    return { matched: false }
+  }
+
+  case PAYMENT_EVENTS.SUBSCRIPTION_RENEWED: {
+    if (!targetUserId) return { matched: false }
+    await subscriptionModel.renewSubscription(targetUserId, { periodEndMs: event.periodEndMs })
+    await emitEntitlementSyncToUser(targetUserId)
+    return { matched: true, userId: targetUserId }
+  }
+
+  case PAYMENT_EVENTS.SUBSCRIPTION_CANCELED: {
+    if (!targetUserId) return { matched: false }
+    await subscriptionModel.markCancelAtPeriodEnd(targetUserId, true)
+    await emitEntitlementSyncToUser(targetUserId)
+    return { matched: true, userId: targetUserId }
+  }
+
+  case PAYMENT_EVENTS.SUBSCRIPTION_EXPIRED:
+  case PAYMENT_EVENTS.PAYMENT_REFUNDED: {
+    if (order) {
+      await orderModel.update(order._id, { status: ORDER_STATUS.CANCELED })
+    }
+    if (!targetUserId) return { matched: Boolean(order) }
+    const nextStatus = event.type === PAYMENT_EVENTS.SUBSCRIPTION_EXPIRED
+      ? SUBSCRIPTION_STATUS.EXPIRED
+      : SUBSCRIPTION_STATUS.CANCELED
+    await subscriptionModel.revokeSubscription(targetUserId, nextStatus)
+    await emitEntitlementSyncToUser(targetUserId)
+    return { matched: true, userId: targetUserId }
+  }
+
+  default:
+    return { matched: false, ignored: true }
+  }
+}
+
+/**
+ * Entry point duy nhất cho mọi Webhook cổng thanh toán (/v1/billing/webhooks/:provider)
+ */
+const handleProviderWebhook = async (providerName, { rawBody, headers, body }) => {
+  const adapter = getPaymentAdapter(providerName)
+  if (!adapter) {
+    throw new ApiError(StatusCodes.NOT_FOUND, `Unknown payment provider: ${providerName}`)
+  }
+
+  if (!adapter.isConfigured()) {
+    throw new ApiError(StatusCodes.SERVICE_UNAVAILABLE, `${providerName} webhook is not configured.`)
+  }
+
+  const isValid = adapter.verifyWebhook({ rawBody, headers, body })
   if (!isValid) {
-    logger.warn('[LemonSqueezy Webhook] Invalid HMAC X-Signature rejected')
+    logger.warn(`[Webhook ${providerName}] Invalid signature rejected`)
     throw new ApiError(StatusCodes.UNAUTHORIZED, 'Invalid webhook signature.')
   }
 
-  const payload = JSON.parse(rawBody.toString('utf8'))
-  const eventName = payload?.meta?.event_name
-  const customData = payload?.meta?.custom_data || {}
-  const orderNumber = customData.order_number
-  const attrs = payload?.data?.attributes || {}
+  const normalizedEvent = adapter.parseEvent({ body, headers })
+  const isFirstTime = await webhookEventModel.tryClaimEvent({
+    provider: providerName,
+    eventId: normalizedEvent.eventId,
+    eventType: normalizedEvent.type
+  })
 
-  if (!orderNumber) {
-    return { received: true, matched: false, eventName }
+  if (!isFirstTime) {
+    return { received: true, duplicate: true, eventId: normalizedEvent.eventId }
   }
 
-  const order = await orderModel.findOneByOrderNumber(orderNumber)
-  if (!order) {
-    return { received: true, matched: false, eventName }
+  const outcome = await processNormalizedWebhookEvent(normalizedEvent)
+  return {
+    received: true,
+    duplicate: false,
+    provider: providerName,
+    eventType: normalizedEvent.type,
+    ...outcome
   }
-
-  if (eventName === 'order_created' && attrs.status === 'paid') {
-    await finalizeCompletedOrder(order._id, {
-      providerTransactionId: String(payload?.data?.id || ''),
-      externalSubscriptionId: attrs.first_order_item?.subscription_id ? String(attrs.first_order_item.subscription_id) : null,
-      providerPayload: { eventName, status: attrs.status, total: attrs.total }
-    })
-  } else if (eventName === 'order_refunded') {
-    await orderModel.update(order._id, { status: ORDER_STATUS.CANCELED })
-    if (env.BUILD_MODE !== 'test') {
-      logger.info(`[LemonSqueezy] Order ${orderNumber} marked refunded/canceled`)
-    }
-  }
-
-  return { received: true, matched: true, eventName, orderNumber }
 }
 
 // ======================== ADMIN SERVICES ========================
@@ -560,8 +596,7 @@ export const billingService = {
   createCheckout,
   getOrderDetails,
   confirmDemoOrder,
-  handlePayosWebhook,
-  handleLemonSqueezyWebhook,
+  handleProviderWebhook,
   adminGetOverview,
   adminListCoupons,
   adminCreateCoupon,
