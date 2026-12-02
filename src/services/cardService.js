@@ -8,6 +8,8 @@ import { GET_DB } from '~/config/mongodb'
 import { ObjectId } from 'mongodb'
 import { randomUUID } from 'crypto'
 import { authorizationService } from '~/services/authorizationService'
+import { subscriptionService } from '~/services/subscriptionService'
+import { userModel } from '~/models/userModel'
 import { withTransaction } from '~/utils/withTransaction'
 
 const createNew = async (userId, reqBody) => {
@@ -155,6 +157,10 @@ const addAttachment = async (userId, cardId, file, isChecklistOnly = false) => {
     // Kiểm tra quyền: chỉ Owner hoặc Member của board chứa card mới được upload attachment (fix IDOR)
     // Phải kiểm tra trước khi upload file lên Cloudinary
     await authorizationService.requireBoardAccessByCardId(userId, cardId)
+
+    // Kiểm tra giới hạn dung lượng theo gói (Free <= 5MB, Pro <= 25MB)
+    const userDoc = await userModel.findOneById(userId)
+    await subscriptionService.assertAttachmentAllowed(userDoc, file.size)
 
     const uploadResult = await cloudinaryProvider.streamUpload(file.buffer, 'cardAttachments')
     const attachmentData = {

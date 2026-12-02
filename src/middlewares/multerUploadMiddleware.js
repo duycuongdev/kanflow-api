@@ -1,5 +1,5 @@
 import multer from 'multer'
-import { LIMIT_COMMON_FILE_SIZE, ALLOW_COMMON_FILE_TYPES } from '../utils/validators.js'
+import { LIMIT_COMMON_FILE_SIZE, LIMIT_PRO_ATTACHMENT_FILE_SIZE, ALLOW_COMMON_FILE_TYPES } from '../utils/validators.js'
 import ApiError from '../utils/ApiError.js'
 import { StatusCodes } from 'http-status-codes'
 
@@ -20,9 +20,9 @@ const upload = multer({
   fileFilter: customeFileFilter
 })
 
-// function upload attachments (hỗ trợ ảnh, pdf, docx, excel, zip...)
+// function upload attachments (hỗ trợ ảnh, pdf, docx, excel, zip... tối đa 25MB cho gói Pro, service kiểm tra Free <= 5MB)
 const uploadAttachment = multer({
-  limits: { fileSize: LIMIT_COMMON_FILE_SIZE },
+  limits: { fileSize: LIMIT_PRO_ATTACHMENT_FILE_SIZE },
   fileFilter: (req, file, callback) => {
     return callback(null, true)
   }

@@ -10,4 +10,5 @@ export const PASSWORD_RULE_MESSAGE = 'Password must include at least 1 letter, a
 export const PASSWORD_CONFIRMATION_MESSAGE = 'Password Confirmation does not match!'
 
 export const LIMIT_COMMON_FILE_SIZE = 10485760 // byte = 10 MB
+export const LIMIT_PRO_ATTACHMENT_FILE_SIZE = 26214400 // byte = 25 MB
 export const ALLOW_COMMON_FILE_TYPES = ['image/jpg', 'image/jpeg', 'image/png']
