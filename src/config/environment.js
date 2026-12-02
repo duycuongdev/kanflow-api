@@ -33,5 +33,24 @@ export const env = {
   GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
   GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
 
-  GEMINI_API_KEY: process.env.GEMINI_API_KEY
+  GEMINI_API_KEY: process.env.GEMINI_API_KEY,
+
+  // Danh sách email admin (phân tách bởi dấu phẩy) bên cạnh user.role === 'admin'
+  ADMIN_EMAILS: process.env.ADMIN_EMAILS,
+
+  // Cổng thanh toán Việt Nam (PayOS / VietQR)
+  PAYOS_CLIENT_ID: process.env.PAYOS_CLIENT_ID,
+  PAYOS_API_KEY: process.env.PAYOS_API_KEY,
+  PAYOS_CHECKSUM_KEY: process.env.PAYOS_CHECKSUM_KEY,
+
+  // Cổng thanh toán Quốc tế (Lemon Squeezy)
+  LEMONSQUEEZY_API_KEY: process.env.LEMONSQUEEZY_API_KEY,
+  LEMONSQUEEZY_STORE_ID: process.env.LEMONSQUEEZY_STORE_ID,
+  LEMONSQUEEZY_WEBHOOK_SECRET: process.env.LEMONSQUEEZY_WEBHOOK_SECRET,
+  LEMONSQUEEZY_VARIANT_PRO_MONTHLY: process.env.LEMONSQUEEZY_VARIANT_PRO_MONTHLY,
+  LEMONSQUEEZY_VARIANT_PRO_YEARLY: process.env.LEMONSQUEEZY_VARIANT_PRO_YEARLY,
+  LEMONSQUEEZY_VARIANT_PRO_LIFETIME: process.env.LEMONSQUEEZY_VARIANT_PRO_LIFETIME,
+
+  // Cho phép luồng thanh toán giả lập khi test cục bộ ('true' | 'false')
+  PAYMENT_DEMO_MODE: process.env.PAYMENT_DEMO_MODE
 }

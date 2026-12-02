@@ -13,6 +13,9 @@ export const errorHandlingMiddleware = (err, req, res, next) => {
   const responseError = {
     statusCode: err.statusCode,
     message: err.message || StatusCodes[err.statusCode], // Nếu lỗi mà không có message thì lấy ReasonPhrases chuẩn theo mã Status Code
+    ...(err.code ? { code: err.code } : {}),
+    ...(err.feature ? { feature: err.feature } : {}),
+    ...(err.meta ? { meta: err.meta } : {}),
     stack: err.stack
   }
 

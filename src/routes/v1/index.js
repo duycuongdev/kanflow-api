@@ -9,6 +9,7 @@ import { invitationRoute } from './invitationRoute'
 import { focusSessionRoute } from './focusSessionRoute'
 import { scheduleRoute } from './scheduleRoute'
 import { aiRouter } from './aiRoute'
+import { billingRoute } from './billingRoute'
 import { GET_DB } from '~/config/mongodb'
 import { openApiSpec } from '~/docs/openApi'
 
@@ -76,5 +77,8 @@ Router.use('/schedules', scheduleRoute)
 
 // AI Assistant api
 Router.use('/ai', aiRouter)
+
+// Billing, Subscriptions, Coupons & Payments api
+Router.use('/billing', billingRoute)
 
 export const APIs_V1 = Router

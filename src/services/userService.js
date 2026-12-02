@@ -11,6 +11,7 @@ import { jwtProvider } from '~/providers/JwtProvider'
 import { env } from '~/config/environment'
 import { cloudinaryProvider } from '~/providers/CloudinaryProvider'
 import { refreshTokenModel } from '~/models/refreshTokenModel'
+import { subscriptionService } from '~/services/subscriptionService'
 import { withTransaction } from '~/utils/withTransaction'
 import { OAuth2Client } from 'google-auth-library'
 import ms from 'ms'
@@ -224,9 +225,17 @@ const login = async (reqBody) => {
     // Nếu mọi thứ ok thì bắt đầu tạo Tokens đăng nhập để trả về cho phía FE
     // (refreshToken được lưu bản ghi vào DB để rotate/thu hồi)
     const { accessToken, refreshToken } = await issueTokenPair(existUser)
+    const subscription = await subscriptionService.getUserEntitlements(existUser)
 
-    // Trả về thông tin của user kèm theo 2 cái token vừa tạo ra
-    return { ...pickUser(existUser), accessToken, refreshToken }
+    // Trả về thông tin của user kèm theo 2 cái token vừa tạo ra và trạng thái gói dịch vụ
+    return {
+      ...pickUser(existUser),
+      isPro: subscription.isPro,
+      isAdmin: subscription.isAdmin,
+      subscription,
+      accessToken,
+      refreshToken
+    }
   } catch (error) { throw error }
 }
 
@@ -267,7 +276,15 @@ const guestLogin = async () => {
     }
 
     const { accessToken, refreshToken } = await issueTokenPair(existUser)
-    return { ...pickUser(existUser), accessToken, refreshToken }
+    const subscription = await subscriptionService.getUserEntitlements(existUser)
+    return {
+      ...pickUser(existUser),
+      isPro: subscription.isPro,
+      isAdmin: subscription.isAdmin,
+      subscription,
+      accessToken,
+      refreshToken
+    }
   } catch (error) { throw error }
 }
 
@@ -398,8 +415,16 @@ const googleLogin = async (reqBody) => {
 
     // Tạo cặp token accessToken và refreshToken (có lưu bản ghi để rotate/thu hồi)
     const { accessToken, refreshToken } = await issueTokenPair(existUser)
+    const subscription = await subscriptionService.getUserEntitlements(existUser)
 
-    return { ...pickUser(existUser), accessToken, refreshToken }
+    return {
+      ...pickUser(existUser),
+      isPro: subscription.isPro,
+      isAdmin: subscription.isAdmin,
+      subscription,
+      accessToken,
+      refreshToken
+    }
   } catch (error) { throw error }
 }
 
