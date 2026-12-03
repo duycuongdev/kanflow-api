@@ -43,6 +43,9 @@ const createNew = async (data, { session } = {}) => {
   if (validData.couponId) {
     validData.couponId = new ObjectId(validData.couponId)
   }
+  if (validData.payosOrderCode === null || validData.payosOrderCode === undefined) {
+    delete validData.payosOrderCode
+  }
   const result = await GET_DB().collection(ORDER_COLLECTION_NAME).insertOne(validData, { session })
   return await findOneById(result.insertedId, { session })
 }
