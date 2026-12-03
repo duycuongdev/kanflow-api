@@ -123,11 +123,11 @@ d('Billing, Coupons & Pro Feature Gating', () => {
     assert.equal(valRes.data.originalPrice, 35.99)
     assert.equal(valRes.data.finalPrice, 17.99)
 
-    // 2. Tạo đơn checkout quốc tế ('intl' -> Demo fallback trên dev nếu chưa cấu hình Polar/Dodo)
+    // 2. Tạo đơn checkout quốc tế chế độ demo (không phụ thuộc key Polar/Dodo trong .env local)
     const checkoutRes = await api('POST', '/billing/checkout', {
       plan: 'pro_yearly',
       currency: 'USD',
-      provider: 'intl',
+      provider: 'demo',
       couponCode: code
     }, clientToken)
     assert.equal(checkoutRes.status, 201)
