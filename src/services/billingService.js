@@ -21,7 +21,7 @@ import {
 } from '~/providers/paymentProvider'
 import { subscriptionService } from '~/services/subscriptionService'
 import { emitSubscriptionUpdatedToUser } from '~/sockets/billingSocket'
-import { WEBSITE_DOMAINS } from '~/utils/constants'
+import { WEBSITE_DOMAINS, WHITELIST_DOMAINS } from '~/utils/constants'
 import {
   COUPON_ERROR_CODES,
   INTL_PROVIDERS,
@@ -189,7 +189,7 @@ const validateCoupon = async (user, { code, plan, currency }) => {
   return pricing
 }
 
-const createCheckout = async (user, { plan, currency, provider, couponCode = '' }) => {
+const createCheckout = async (user, { plan, currency, provider, couponCode = '' }, { requestOrigin = null } = {}) => {
   // 'intl' tự chọn nhà cung cấp MoR quốc tế đang cấu hình (Polar / Dodo)
   const targetProvider = provider === 'intl' ? getActiveInternationalProvider() : provider
 
@@ -228,7 +228,8 @@ const createCheckout = async (user, { plan, currency, provider, couponCode = '' 
   }
 
   const { orderNumber, payosOrderCode } = generateOrderIdentifiers()
-  const baseDomain = WEBSITE_DOMAINS || 'http://localhost:5173'
+  const safeRequestOrigin = requestOrigin && WHITELIST_DOMAINS.includes(requestOrigin) ? requestOrigin : null
+  const baseDomain = safeRequestOrigin || WEBSITE_DOMAINS || 'http://localhost:5173'
   const returnUrl = `${baseDomain}/pricing?status=success&order=${orderNumber}`
   const cancelUrl = `${baseDomain}/pricing?status=canceled&order=${orderNumber}`
 

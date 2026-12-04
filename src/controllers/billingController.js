@@ -24,7 +24,9 @@ const validateCoupon = async (req, res, next) => {
 
 const createCheckout = async (req, res, next) => {
   try {
-    const result = await billingService.createCheckout(req.currentUser, req.body)
+    const result = await billingService.createCheckout(req.currentUser, req.body, {
+      requestOrigin: req.headers.origin
+    })
     res.status(StatusCodes.CREATED).json(result)
   } catch (error) { next(error) }
 }
