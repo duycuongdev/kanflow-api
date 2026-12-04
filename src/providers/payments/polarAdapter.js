@@ -38,9 +38,17 @@ const createCheckout = async ({
     )
   }
 
+  let embedOrigin = null
+  try {
+    if (returnUrl) embedOrigin = new URL(returnUrl).origin
+  } catch {
+    embedOrigin = null
+  }
+
   const payload = {
     products: [productId],
     success_url: returnUrl,
+    ...(embedOrigin ? { embed_origin: embedOrigin } : {}),
     customer_email: userEmail,
     external_customer_id: userId.toString(),
     metadata: {
