@@ -35,6 +35,28 @@ const isAdminUser = (user) => {
  */
 const getUserEntitlements = async (user) => {
   const isAdmin = isAdminUser(user)
+
+  // Tắt tạm thời luồng thanh toán: mở toàn bộ tính năng cho người dùng cho đến khi bật BILLING_ENABLED=true
+  if (env.BILLING_ENABLED !== 'true') {
+    return {
+      tier: PLAN_TIERS.PRO,
+      plan: PLAN_IDS.PRO_LIFETIME,
+      status: SUBSCRIPTION_STATUS.ACTIVE,
+      isPro: true,
+      isAdmin,
+      billingCycle: null,
+      currency: null,
+      paymentProvider: null,
+      cancelAtPeriodEnd: false,
+      autoRenew: false,
+      daysRemaining: null,
+      needsRenewalReminder: false,
+      startDate: null,
+      endDate: null,
+      limits: PLAN_LIMITS[PLAN_TIERS.PRO]
+    }
+  }
+
   const sub = user?._id ? await subscriptionModel.findByUserId(user._id) : null
   const now = Date.now()
 

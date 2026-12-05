@@ -1,10 +1,22 @@
 import express from 'express'
+import { StatusCodes } from 'http-status-codes'
+import { env } from '~/config/environment'
 import { authMiddleware } from '~/middlewares/authMiddleware'
 import { planMiddleware } from '~/middlewares/planMiddleware'
 import { billingValidation } from '~/validations/billingValidation'
 import { billingController } from '~/controllers/billingController'
 
 const Router = express.Router()
+
+// Tắt tạm thời các endpoint thanh toán khi chưa bật BILLING_ENABLED=true
+Router.use((req, res, next) => {
+  if (env.BILLING_ENABLED !== 'true') {
+    return res.status(StatusCodes.SERVICE_UNAVAILABLE).json({
+      message: 'Billing and payments are currently disabled.'
+    })
+  }
+  next()
+})
 
 // Công khai: Lấy danh sách gói cước & chiến dịch khuyến mãi đang chạy
 Router.route('/plans')
