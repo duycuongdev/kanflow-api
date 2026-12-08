@@ -5,7 +5,6 @@ import { columnService } from '~/services/columnService'
 import { invitationService } from '~/services/invitationService'
 import { userModel } from '~/models/userModel'
 import { scheduleService } from '~/services/scheduleService'
-import { subscriptionService } from '~/services/subscriptionService'
 import { GET_DB } from '~/config/mongodb'
 import { ObjectId } from 'mongodb'
 import { randomUUID } from 'crypto'
@@ -45,9 +44,6 @@ const tzOffsetMinutesFrom = (localNowISO) => {
 }
 
 const chat = async (userId, { message, history = [], currentBoardId = null, language = 'vi', customApiKey = '', attachments = [], localNowISO = null }) => {
-  const userDoc = await userModel.findOneById(userId)
-  await subscriptionService.assertCanUseAi(userDoc, customApiKey)
-
   let boardContext = null
   if (currentBoardId) {
     try {
@@ -68,8 +64,6 @@ const chat = async (userId, { message, history = [], currentBoardId = null, lang
     attachments,
     localNowISO
   })
-
-  await subscriptionService.recordAiUsageIfNeeded(userDoc, customApiKey)
 
   let actionResult = null
 

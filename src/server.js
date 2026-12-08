@@ -15,7 +15,6 @@ import http from 'http'
 import { inviteUserToBoardSocket } from './sockets/inviteUserToBoardSocket'
 import { boardSocket, setSocketServerInstance } from './sockets/boardSocket'
 import { setScheduleSocketServerInstance } from './sockets/scheduleSocket'
-import { setBillingSocketServerInstance } from './sockets/billingSocket'
 import { socketAuthMiddleware } from './sockets/socketAuthMiddleware'
 
 const START_SERVER = () => {
@@ -47,14 +46,7 @@ const START_SERVER = () => {
   // Route AI (/v1/ai/chat) nhận attachment dạng base64 (PDF/ảnh) nên cần giới hạn body lớn hơn.
   // Đặt parser riêng 20MB TRƯỚC parser chung: parser này sẽ tiêu thụ body trước, parser chung (100KB) không chạy lại
   app.use('/v1/ai', express.json({ limit: '20mb' }))
-  // Lưu rawBody cho xác thực HMAC-SHA256 webhook thanh toán (Lemon Squeezy / PayOS)
-  app.use(express.json({
-    verify: (req, _res, buf) => {
-      if (req.originalUrl && req.originalUrl.includes('/billing/webhooks')) {
-        req.rawBody = buf
-      }
-    }
-  }))
+  app.use(express.json())
 
   // Áp dụng apiLimiter cho toàn bộ router /v1
   app.use('/v1', rateLimiterMiddleware.apiLimiter, APIs_V1)
@@ -76,8 +68,6 @@ const START_SERVER = () => {
   setSocketServerInstance(io)
   // Đăng ký io instance cho schedule layer (bắn thay đổi bảng lịch tới phòng cá nhân user)
   setScheduleSocketServerInstance(io)
-  // Đăng ký io instance cho billing layer (bắn thông báo kích hoạt gói Pro realtime)
-  setBillingSocketServerInstance(io)
   // Bắt buộc xác thực JWT ở bước handshake: connection không hợp lệ sẽ bị từ chối ngay
   io.use(socketAuthMiddleware)
   io.on('connection', (socket) => {

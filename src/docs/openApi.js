@@ -53,8 +53,7 @@ export const openApiSpec = {
     { name: 'Cards', description: 'Card, comment, attachment, checklist' },
     { name: 'Invitations', description: 'Lời mời tham gia board' },
     { name: 'Focus Sessions', description: 'Phiên focus (pomodoro): thống kê năng suất + bảng xếp hạng' },
-    { name: 'Schedules', description: 'Bảng lịch cá nhân: entry vào khung giờ, gắn được card' },
-    { name: 'Billing', description: 'Gói Pro, mã giảm giá theo thời điểm & PaymentProvider Adapter (PayOS / Polar / Dodo)' }
+    { name: 'Schedules', description: 'Bảng lịch cá nhân: entry vào khung giờ, gắn được card' }
   ],
   components: {
     securitySchemes: { bearerAuth, cookieAuth },
@@ -522,33 +521,6 @@ export const openApiSpec = {
         security: [{ bearerAuth: [] }, { cookieAuth: [] }],
         parameters: [idParam('entryId')],
         responses: { 200: okResponse('Entry đã xóa'), 404: errorResponse('Entry không tồn tại / không thuộc về bạn') }
-      }
-    },
-    '/v1/billing/plans': {
-      get: {
-        tags: ['Billing'], summary: 'Danh sách gói cước (Free/Pro), giới hạn và chiến dịch mã giảm giá đang hoạt động',
-        responses: { 200: okResponse('{ plans, limits, providers, featuredCoupon }') }
-      }
-    },
-    '/v1/billing/me': {
-      get: {
-        tags: ['Billing'], summary: 'Trạng thái gói cước, mức sử dụng hiện tại và lịch sử đơn hàng của user',
-        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-        responses: { 200: okResponse('{ subscription, usage, orders }') }
-      }
-    },
-    '/v1/billing/coupons/validate': {
-      post: {
-        tags: ['Billing'], summary: 'Kiểm tra mã giảm giá và tính tiền theo gói + tiền tệ (VND/USD)',
-        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-        responses: { 200: okResponse('{ valid, originalPrice, discountAmount, finalPrice, coupon }') }
-      }
-    },
-    '/v1/billing/checkout': {
-      post: {
-        tags: ['Billing'], summary: 'Khởi tạo đơn hàng thanh toán PayOS (VND), Polar/Dodo Quốc tế (USD) hoặc Demo',
-        security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-        responses: { 201: okResponse('{ mode, order, checkoutUrl, qrCode }') }
       }
     }
   }

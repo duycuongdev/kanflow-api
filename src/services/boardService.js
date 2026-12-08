@@ -9,9 +9,6 @@ import { cloneDeep } from 'lodash'
 import { columnModel } from '~/models/columnModel'
 import { cardModel } from '~/models/cardModel'
 import { invitationModel } from '~/models/invitationModel'
-import { userModel } from '~/models/userModel'
-import { subscriptionService } from '~/services/subscriptionService'
-import { PRO_FEATURES } from '~/utils/plans'
 import { GET_DB } from '~/config/mongodb'
 import { ObjectId } from 'mongodb'
 import { DEFAULT_PAGE, DEFAULT_ITEMS_PER_PAGE } from '~/utils/constants'
@@ -21,9 +18,6 @@ import { kickUserFromBoard } from '~/sockets/boardSocket'
 
 const createNew = async (userId, reqBody) => {
   try {
-    const userDoc = await userModel.findOneById(userId)
-    await subscriptionService.assertCanCreateBoard(userDoc)
-
     const { template = 'kanban', description = '', ...boardPayload } = reqBody
     const newBoard = {
       ...boardPayload,
@@ -382,9 +376,6 @@ const deleteBoard = async (userId, boardId) => {
 
 const importBoard = async (userId, reqBody) => {
   try {
-    const userDoc = await userModel.findOneById(userId)
-    await subscriptionService.assertCanCreateBoard(userDoc)
-
     const { title, description = '', columns = [] } = reqBody
     const newBoard = {
       title: title.trim(),
@@ -457,16 +448,6 @@ const importBoard = async (userId, reqBody) => {
 }
 
 const aiGenerate = async (userId, { prompt, customApiKey = '' }) => {
-  const userDoc = await userModel.findOneById(userId)
-  if (!customApiKey || !String(customApiKey).trim()) {
-    await subscriptionService.assertProFeature(
-      userDoc,
-      PRO_FEATURES.AI_BOARD_GENERATE,
-      'AI Board Generator is a Kanflow Pro feature. Upgrade to generate complete Kanban boards from prompts.'
-    )
-  }
-  await subscriptionService.assertCanCreateBoard(userDoc)
-
   const generatedBoard = await geminiProvider.generateBoardFromPrompt(prompt, customApiKey)
   return await importBoard(userId, generatedBoard)
 }

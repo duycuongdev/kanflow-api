@@ -1,6 +1,5 @@
 import { StatusCodes } from 'http-status-codes'
 import { userService } from '~/services/userService'
-import { subscriptionService } from '~/services/subscriptionService'
 import ms from 'ms'
 import ApiError from '~/utils/ApiError'
 import { pickUser } from '~/utils/formatter'
@@ -116,13 +115,7 @@ const update = async (req, res, next) => {
 
 const getProfile = async (req, res, next) => {
   try {
-    const subscription = await subscriptionService.getUserEntitlements(req.currentUser)
-    res.status(StatusCodes.OK).json({
-      ...pickUser(req.currentUser),
-      isPro: subscription.isPro,
-      isAdmin: subscription.isAdmin,
-      subscription
-    })
+    res.status(StatusCodes.OK).json(pickUser(req.currentUser))
   } catch (error) { next(error) }
 }
 
