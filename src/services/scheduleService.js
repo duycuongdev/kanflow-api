@@ -6,7 +6,7 @@ import { SCHEDULE_ACTION_TYPES, emitScheduleChangeToUser } from '~/sockets/sched
 import { SCHEDULE_ENTRY_COLORS } from '~/utils/constants'
 
 // 1 entry lịch không vượt quá 24 giờ (kiểm tra lại sau khi merge thời gian mới/cũ khi update)
-const MAX_ENTRY_SPAN_MS = 24 * 60 * 60 * 1000
+const MAX_ENTRY_SPAN_MS = 31 * 24 * 60 * 60 * 1000
 
 /**
  * Kiểm tra user có quyền truy cập board mà entry gắn vào (chống IDOR qua cardId/boardId)

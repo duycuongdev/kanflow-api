@@ -5,7 +5,7 @@ import { OBJECT_ID_RULE, OBJECT_ID_RULE_MESSAGE } from '~/utils/validators'
 import { SCHEDULE_ENTRY_COLORS } from '~/utils/constants'
 
 // 1 entry lịch không vượt quá 24 giờ
-const MAX_ENTRY_SPAN_MS = 24 * 60 * 60 * 1000
+const MAX_ENTRY_SPAN_MS = 31 * 24 * 60 * 60 * 1000
 
 // Query range tối đa 400 ngày (đủ cho cả view năm)
 const MAX_RANGE_MS = 400 * 24 * 60 * 60 * 1000
