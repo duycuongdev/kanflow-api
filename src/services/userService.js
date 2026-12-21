@@ -279,18 +279,30 @@ const guestLogin = async () => {
   } catch (error) { throw error }
 }
 
+const REFRESH_TOKEN_GRACE_WINDOW_MS = 30 * 1000
+
 const refreshToken = async (clientRefreshToken) => {
   // Verify / giải mã cái refresh token xem có hợp lệ không (chữ ký + hạn dùng JWT)
   const refreshTokenDecoded = await jwtProvider.verifyToken(clientRefreshToken, env.REFRESH_TOKEN_SECRET_SIGNATURE)
 
   // Tra cứu bản ghi trong DB: token phải do hệ thống cấp và CHƯA bị thu hồi
   const storedToken = await refreshTokenModel.findByTokenHash(clientRefreshToken)
-  if (!storedToken || storedToken.revokedAt) {
-    // Token đã bị thu hồi mà vẫn được dùng => dấu hiệu bị đánh cắp (kẻ trộm và chủ token
-    // cùng dùng 1 token cũ) => thu hồi TOÀN BỘ refresh token của user để ép đăng nhập lại
-    if (storedToken && storedToken.revokedAt) {
-      await refreshTokenModel.revokeAllByUserId(storedToken.userId)
+  if (!storedToken) {
+    throw new ApiError(StatusCodes.UNAUTHORIZED, 'Session expired, please sign in again!')
+  }
+
+  if (storedToken.revokedAt) {
+    const revokedAgeMs = Date.now() - new Date(storedToken.revokedAt).getTime()
+    // Grace window (30s): nếu token vừa bị thu hồi DO ROTATE (có replacedByHash)
+    // trong vòng 30 giây thì xem là race condition giữa nhiều tab / reload,
+    // KHÔNG thu hồi toàn bộ phiên để tránh logout oan.
+    if (storedToken.replacedByHash && revokedAgeMs <= REFRESH_TOKEN_GRACE_WINDOW_MS) {
+      throw new ApiError(StatusCodes.CONFLICT, 'Refresh token already rotated, please retry')
     }
+
+    // Token đã bị thu hồi quá thời gian grace (hoặc bị logout/đổi mật khẩu) mà vẫn dùng lại
+    // => dấu hiệu bị đánh cắp => thu hồi TOÀN BỘ refresh token của user để ép đăng nhập lại
+    await refreshTokenModel.revokeAllByUserId(storedToken.userId)
     throw new ApiError(StatusCodes.UNAUTHORIZED, 'Session expired, please sign in again!')
   }
 

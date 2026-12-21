@@ -39,9 +39,10 @@ const findByTokenHash = async (token) => {
 }
 
 // Thu hồi 1 token (khi rotate: replacedByToken là token mới kế nhiệm)
+// Chỉ cập nhật khi revokedAt === null để đảm bảo nguyên tử khi nhiều request chạy song song
 const revokeByTokenHash = async (token, replacedByToken = null, { session } = {}) => {
   const result = await GET_DB().collection(REFRESH_TOKEN_COLLECTION_NAME).updateOne(
-    { tokenHash: hashToken(token) },
+    { tokenHash: hashToken(token), revokedAt: null },
     {
       $set: {
         revokedAt: new Date(),

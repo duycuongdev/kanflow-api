@@ -92,14 +92,19 @@ const logout = async (req, res, next) => {
 
 const refreshToken = async (req, res, next) => {
   try {
-    // Dual-auth: cookie httpOnly | x-refresh-token header | Bearer Authorization | body
+    // Dual-auth: ưu tiên x-refresh-token header (mới nhất từ Redux/BroadcastChannel) trước cookie cũ
     const bearer = req.headers?.authorization?.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null
-    const clientRefreshToken = req.cookies?.refreshToken || req.headers['x-refresh-token'] || bearer || req.body?.refreshToken
+    const clientRefreshToken = req.headers['x-refresh-token'] || req.cookies?.refreshToken || bearer || req.body?.refreshToken
     const result = await userService.refreshToken(clientRefreshToken)
     // ROTATION: set luôn cookie refreshToken mới (token cũ đã bị thu hồi ở service)
     setAuthCookies(res, result)
     res.status(StatusCodes.OK).json(result)
   } catch (error) {
+    // Giữ nguyên status code của ApiError (ví dụ 409 Conflict trong grace window)
+    if (error instanceof ApiError) {
+      next(error)
+      return
+    }
     next(new ApiError(StatusCodes.UNAUTHORIZED, error?.message || 'Please Sign In!'))
   }
 }
