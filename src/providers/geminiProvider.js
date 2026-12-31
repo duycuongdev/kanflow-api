@@ -3,13 +3,13 @@ import ApiError from '~/utils/ApiError'
 import { StatusCodes } from 'http-status-codes'
 
 // Danh sách các model theo thứ tự ưu tiên:
-// 1. gemini-2.5-flash-lite: Tốc độ phản hồi cực nhanh (~1.2s), hạ tầng nhẹ, ít bị nghẽn tải cao (high demand)
-// 2. gemini-2.5-flash: Model cân bằng chất lượng & tốc độ
-// 3. gemini-flash-lite-latest: Pool dự phòng cho flash-lite
-// 4. gemini-3.5-flash: Model thế hệ tiếp theo
+// 1. gemini-3.5-flash-lite: Model mới, nhanh và thay thế chính thức cho gemini-2.5-flash (đã deprecated)
+// 2. gemini-2.5-flash-lite: Dự phòng nhanh trên Gemini Developer API
+// 3. gemini-flash-lite-latest: Pool dự phòng tự cập nhật
+// 4. gemini-3.5-flash: Model đầy đủ chất lượng cao hơn
 const CANDIDATE_MODELS = [
+  'gemini-3.5-flash-lite',
   'gemini-2.5-flash-lite',
-  'gemini-2.5-flash',
   'gemini-flash-lite-latest',
   'gemini-3.5-flash'
 ]
